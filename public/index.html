@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Análise de Processos Judiciais — Extração em Markdown</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚖️</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="app-banner">
+      <div>
+        <h1 class="app-banner-title">§ Análise Processual</h1>
+        <p class="app-banner-sub">Extração estruturada de peças e processos judiciais em PDF</p>
+      </div>
+      <span class="app-banner-badge">Saída em Markdown (.md) e JSON</span>
+    </header>
+
+    <main class="workspace-grid">
+      <!-- Coluna esquerda: upload e configuração -->
+      <section class="panel panel-form" aria-labelledby="upload-heading">
+        <div class="panel-header">
+          <h2 id="upload-heading">Enviar peça ou processo</h2>
+          <p class="panel-caption">
+            Faça o upload do documento em PDF para extrair partes, número CNJ,
+            pedidos, fase atual e providência necessária.
+          </p>
+        </div>
+
+        <form id="extract-form" novalidate>
+          <div class="field-group">
+            <label for="pdf-input" class="field-label" id="upload-label">
+              Arquivo PDF (máx. 4 MB)
+            </label>
+            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-describedby="upload-label">
+              <input
+                id="pdf-input"
+                name="file"
+                type="file"
+                accept=".pdf,application/pdf"
+                class="sr-only"
+              />
+              <div id="dropzone-empty" class="dropzone-content">
+                <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+                </svg>
+                <p class="dropzone-title">Arraste o PDF aqui ou clique para selecionar</p>
+                <p class="dropzone-hint">Somente arquivos .pdf com texto pesquisável</p>
+              </div>
+              <div id="dropzone-selected" class="file-chip hidden">
+                <div class="file-chip-info">
+                  <span class="file-chip-badge">PDF</span>
+                  <div class="file-chip-meta">
+                    <span id="file-name" class="file-chip-name"></span>
+                    <span id="file-size" class="file-chip-size"></span>
+                  </div>
+                </div>
+                <button type="button" id="remove-file-btn" class="icon-btn" aria-label="Remover arquivo">
+                  ✕
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-divider">
+            <span>Configuração do modelo de IA</span>
+          </div>
+
+          <div class="field-group">
+            <label for="provider-select" class="field-label">1. Provedor de IA</label>
+            <select id="provider-select" name="provider" class="field-control"></select>
+          </div>
+
+          <div class="field-group">
+            <label for="model-select" class="field-label">2. Modelo</label>
+            <select id="model-select" name="model" class="field-control"></select>
+          </div>
+
+          <div class="field-group">
+            <label for="api-key-input" class="field-label">3. Sua API Key</label>
+            <div class="password-wrapper">
+              <input
+                id="api-key-input"
+                name="api_key"
+                type="password"
+                class="field-control"
+                placeholder="Cole sua API Key"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              />
+              <button
+                type="button"
+                id="toggle-key-btn"
+                class="toggle-key-btn"
+                aria-label="Mostrar ou ocultar API Key"
+                aria-pressed="false"
+              >
+                Mostrar
+              </button>
+            </div>
+            <p class="field-help">Usada apenas nesta análise e nunca armazenada no servidor.</p>
+          </div>
+
+          <button id="submit-btn" type="submit" class="btn-primary" disabled>
+            <span id="submit-spinner" class="spinner hidden" aria-hidden="true"></span>
+            <span id="submit-label">Analisar processo</span>
+          </button>
+
+          <div id="status-alert" class="alert hidden" role="alert"></div>
+        </form>
+
+        <details class="fields-accordion">
+          <summary>Campos extraídos</summary>
+          <ul>
+            <li>Número CNJ, órgão julgador e classe processual</li>
+            <li>Polo ativo, polo passivo e advogados (OAB)</li>
+            <li>Resumo dos fatos, pedidos, tutela de urgência e valor da causa</li>
+            <li>Fase atual, último andamento e providência necessária</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- Coluna direita: resultados -->
+      <section class="panel panel-result" aria-labelledby="result-heading">
+        <div class="panel-header">
+          <h2 id="result-heading">Resumo em Markdown</h2>
+        </div>
+
+        <div id="result-empty" class="empty-state">
+          <p>
+            Nenhum processo analisado nesta sessão. Envie um PDF, selecione o provedor/modelo
+            e informe sua API Key ao lado para iniciar.
+          </p>
+        </div>
+
+        <div id="result-content" class="result-content hidden">
+          <p id="result-meta" class="result-meta"></p>
+
+          <div class="action-bar">
+            <button type="button" id="download-md-btn" class="btn-secondary">Baixar .md</button>
+            <button type="button" id="download-json-btn" class="btn-secondary">Baixar .json</button>
+            <button type="button" id="copy-md-btn" class="btn-secondary">Copiar .md</button>
+            <button type="button" id="clear-result-btn" class="btn-ghost">Limpar resultado</button>
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="Visualização do resultado">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="preview">
+              Visualização
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="raw">
+              Código .md
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="json">
+              Dados JSON
+            </button>
+          </div>
+
+          <div id="tab-preview" class="tab-panel active markdown-body" role="tabpanel"></div>
+          <div id="tab-raw" class="tab-panel" role="tabpanel">
+            <pre class="code-block"><code id="raw-md-code"></code></pre>
+          </div>
+          <div id="tab-json" class="tab-panel" role="tabpanel">
+            <pre class="code-block"><code id="raw-json-code"></code></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      Uso exclusivo para apoio à análise documental. Confira sempre os autos originais.
+    </footer>
+  </div>
+</body>
+</html>
